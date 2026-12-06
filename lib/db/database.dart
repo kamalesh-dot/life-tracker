@@ -84,6 +84,9 @@ class Tasks extends Table {
   IntColumn get recurringId => integer().nullable()();
   DateTimeColumn get completedAt => dateTime().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+
+  /// Planned length in minutes, used by the daily schedule.
+  IntColumn get durationMin => integer().withDefault(const Constant(30))();
 }
 
 @DataClassName('RecurringTask')
@@ -163,6 +166,37 @@ class StudySessions extends Table {
   IntColumn get day => integer()();
   IntColumn get minutes => integer()();
   TextColumn get note => text().withDefault(const Constant(''))();
+}
+
+/// Study table row: what was (or will be) covered on a day.
+/// status: 0 planned, 1 in progress, 2 done, 3 revise
+@DataClassName('StudyLog')
+class StudyLogs extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get subjectId => integer()();
+  IntColumn get day => integer()();
+  TextColumn get topic => text()();
+  IntColumn get questions => integer().withDefault(const Constant(0))();
+  IntColumn get status => integer().withDefault(const Constant(0))();
+  TextColumn get note => text().withDefault(const Constant(''))();
+
+  /// Linked to-do task (created when the row is planned for a day).
+  IntColumn get taskId => integer().nullable()();
+}
+
+/// Important items with a deadline that ring an alarm.
+@DataClassName('ImportantItem')
+class Importants extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get title => text()();
+  TextColumn get notes => text().withDefault(const Constant(''))();
+  IntColumn get day => integer()();
+  TextColumn get time => text().withDefault(const Constant('09:00'))();
+
+  /// Extra heads-up alarm this many minutes before the deadline (0 = none).
+  IntColumn get leadMin => integer().withDefault(const Constant(60))();
+  BoolColumn get done => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
 
 @DataClassName('Hobby')
@@ -316,6 +350,8 @@ class Settings extends Table {
   Subjects,
   Topics,
   StudySessions,
+  StudyLogs,
+  Importants,
   Hobbies,
   HobbyLogs,
   BucketItems,
@@ -333,7 +369,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -344,6 +380,14 @@ class AppDatabase extends _$AppDatabase {
           await customStatement('CREATE INDEX IF NOT EXISTS idx_tx_day ON transactions (day)');
           await customStatement('CREATE INDEX IF NOT EXISTS idx_study_day ON study_sessions (day)');
           await seedDatabase(this);
+        },
+        onUpgrade: (m, from, to) async {
+          // Existing data is kept: only new tables / columns are added.
+          if (from < 2) {
+            await m.createTable(studyLogs);
+            await m.createTable(importants);
+            await m.addColumn(tasks, tasks.durationMin);
+          }
         },
       );
 

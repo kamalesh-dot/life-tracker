@@ -337,6 +337,7 @@ extension CoreRepo on AppDatabase {
     ));
     if (t.day != null) await recomputeDay(t.day!);
     if (day != null && day != t.day) await recomputeDay(day);
+    await _syncStudyFromTask(t.id, status);
   }
 
   Future<void> setTaskStatus(Task t, int status) async {
@@ -345,6 +346,27 @@ extension CoreRepo on AppDatabase {
       completedAt: Value(status == 2 ? DateTime.now() : null),
     ));
     if (t.day != null) await recomputeDay(t.day!);
+    await _syncStudyFromTask(t.id, status);
+  }
+
+  /// Keeps the study table row in step with its linked to-do task.
+  Future<void> _syncStudyFromTask(int taskId, int status) async {
+    final rows = await (select(studyLogs)..where((l) => l.taskId.equals(taskId))).get();
+    for (final l in rows) {
+      if (l.status == 3 || l.status == status) continue;
+      await (update(studyLogs)..where((x) => x.id.equals(l.id))).write(StudyLogsCompanion(status: Value(status)));
+    }
+  }
+
+  /// Puts a task on the daily schedule (time + length), optionally moving it to [day].
+  Future<void> scheduleTask(Task t, int day, String? time, int durationMin) async {
+    await (update(tasks)..where((x) => x.id.equals(t.id))).write(TasksCompanion(
+      day: Value(day),
+      time: Value(time),
+      durationMin: Value(durationMin),
+    ));
+    if (t.day != null && t.day != day) await recomputeDay(t.day!);
+    await recomputeDay(day);
   }
 
   Future<void> moveTask(Task t, int? newDay) async {
@@ -354,6 +376,7 @@ extension CoreRepo on AppDatabase {
   }
 
   Future<void> deleteTask(Task t) async {
+    await (update(studyLogs)..where((l) => l.taskId.equals(t.id))).write(const StudyLogsCompanion(taskId: Value(null)));
     await (delete(tasks)..where((x) => x.id.equals(t.id))).go();
     if (t.day != null) await recomputeDay(t.day!);
   }

@@ -6,6 +6,7 @@ import '../../db/repo.dart';
 import '../../theme.dart';
 import '../../util/dates.dart';
 import '../../widgets/common.dart';
+import 'study_log.dart';
 import 'study_screen.dart';
 import 'study_timer.dart';
 
@@ -60,6 +61,7 @@ class SubjectScreen extends StatelessWidget {
                     if (context.mounted) Navigator.pop(context);
                   } else if (v == 'delete' && await confirm(context, 'Delete ${s.name}, its topics and sessions?')) {
                     await (db.delete(db.studySessions)..where((x) => x.subjectId.equals(s.id))).go();
+                    await (db.delete(db.studyLogs)..where((x) => x.subjectId.equals(s.id))).go();
                     await (db.delete(db.topics)..where((x) => x.subjectId.equals(s.id))).go();
                     await (db.delete(db.subjects)..where((x) => x.id.equals(s.id))).go();
                     if (context.mounted) Navigator.pop(context);
@@ -141,6 +143,7 @@ class SubjectScreen extends StatelessWidget {
                   ]),
                 ),
               ),
+            StudyTable(subject: s, topics: d.topics),
             const SectionHeader('Sessions'),
             if (d.sessions.isEmpty) const EmptyState('No sessions yet. Start the timer or add one manually.'),
             for (final x in d.sessions.take(50))

@@ -1,4 +1,4 @@
-import 'package:drift/drift.dart' hide Column;
+import 'package:drift/drift.dart' show Value, OrderingTerm;
 import 'package:flutter/material.dart';
 
 import '../../app_state.dart';

@@ -15,6 +15,8 @@ import '../../widgets/common.dart';
 import '../../widgets/habit_tile.dart';
 import '../../widgets/task_tile.dart';
 import '../habits/habit_detail.dart';
+import '../important/important_screen.dart';
+import '../schedule/schedule_screen.dart';
 import '../settings/settings_screen.dart';
 import '../trackers/goals_screen.dart';
 import '../trackers/sunday_screen.dart';
@@ -159,6 +161,7 @@ class _TodayScreenState extends State<TodayScreen> {
                           style: const TextStyle(color: kText)),
                     ),
                   ),
+                const ImportantCard(),
                 const SizedBox(height: 12),
                 _QuoteCard(
                   quote: _shuffled ?? d.quote,
@@ -227,6 +230,11 @@ class _Banner extends StatelessWidget {
             Row(children: [
               Text(fmtDay(todayKey(), 'EEEE, d MMMM'), style: const TextStyle(color: kMuted, fontWeight: FontWeight.w500)),
               const Spacer(),
+              IconButton(
+                tooltip: 'Daily schedule',
+                icon: const Icon(Icons.view_timeline_outlined),
+                onPressed: () => go(context, const ScheduleScreen()),
+              ),
               IconButton(
                 icon: const Icon(Icons.settings_outlined),
                 onPressed: () => go(context, const SettingsScreen()),

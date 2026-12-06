@@ -7,6 +7,7 @@ import '../../services/csv_export.dart';
 import '../../theme.dart';
 import '../../util/dates.dart';
 import '../../widgets/common.dart';
+import 'study_log.dart';
 import 'study_report.dart';
 import 'study_timer.dart';
 import 'subject_screen.dart';
@@ -93,6 +94,7 @@ class StudyScreen extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(child: StatTile(label: 'Subjects', value: '${subs.length}')),
             ]),
+            const StudyPlanCard(),
             SectionHeader('Subjects',
                 trailing: TextButton.icon(onPressed: () => editSubject(context, null), icon: const Icon(Icons.add), label: const Text('Add'))),
             if (subs.isEmpty) const EmptyState('Add a subject like Java or Aptitude.', icon: '📚'),

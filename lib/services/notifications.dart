@@ -1,4 +1,5 @@
-import 'package:drift/drift.dart';
+import 'dart:typed_data';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
@@ -26,6 +27,7 @@ class Notifier {
   static const _habitBase = 100000; // + id*10 + weekday
   static const _taskBase = 200000; // + taskId
   static const _maintBase = 300000; // + id*2 (+1)
+  static const _impBase = 400000; // + id*2 (+1)
 
   static Future<void> init() async {
     try {
@@ -98,6 +100,40 @@ class Notifier {
             matchDateTimeComponents: repeat);
       } catch (_) {}
     } catch (_) {}
+  }
+
+  /// A loud alarm: rings on the alarm volume, repeats until dismissed and
+  /// can wake the screen. Used for Important items.
+  static Future<void> scheduleAlarm(int id, String title, String body, DateTime when) async {
+    if (!_ready) return;
+    if (when.isBefore(DateTime.now())) return;
+    final t = tz.TZDateTime.from(when, tz.local);
+    final details = NotificationDetails(
+      android: AndroidNotificationDetails(
+        'important_alarm',
+        'Important alarms',
+        channelDescription: 'Rings like an alarm for important deadlines',
+        importance: Importance.max,
+        priority: Priority.max,
+        category: AndroidNotificationCategory.alarm,
+        fullScreenIntent: true,
+        audioAttributesUsage: AudioAttributesUsage.alarm,
+        sound: const UriAndroidNotificationSound('content://settings/system/alarm_alert'),
+        playSound: true,
+        enableVibration: true,
+        vibrationPattern: Int64List.fromList([0, 800, 400, 800, 400, 800]),
+        additionalFlags: Int32List.fromList([4]), // FLAG_INSISTENT: keep ringing until dismissed
+        color: kOrange,
+        styleInformation: BigTextStyleInformation(body),
+      ),
+    );
+    for (final mode in [AndroidScheduleMode.alarmClock, AndroidScheduleMode.exactAllowWhileIdle, AndroidScheduleMode.inexactAllowWhileIdle]) {
+      try {
+        await plugin.zonedSchedule(id, title, body, t, details,
+            androidScheduleMode: mode, uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime);
+        return;
+      } catch (_) {}
+    }
   }
 
   static DateTime _at(int day, int h, int m) {
@@ -174,6 +210,18 @@ class Notifier {
           channel: 'tasks', channelName: 'Task reminders');
     }
 
+    // Important items: alarms at the deadline (and an earlier heads-up) ------
+    final important = await (db.select(db.importants)..where((i) => i.done.equals(false))).get();
+    for (final it in important) {
+      final t = parseTime(it.time) ?? (9, 0);
+      final due = _at(it.day, t.$1, t.$2);
+      await scheduleAlarm(_impBase + it.id * 2, '⏰ ${it.title}', it.notes.isEmpty ? 'Deadline now (${fmtTime(it.time)})' : it.notes, due);
+      if (it.leadMin > 0) {
+        await scheduleAlarm(_impBase + it.id * 2 + 1, '⏳ Coming up: ${it.title}',
+            'Due ${fmtTime(it.time)} (in ${_leadText(it.leadMin)})', due.subtract(Duration(minutes: it.leadMin)));
+      }
+    }
+
     // Morning quote (next 14 days, each with that day's quote) --------------
     if (prefs.boolOf('quote_notif', true)) {
       final t = parseTime(prefs.str('quote_time', '07:00')) ?? (7, 0);
@@ -216,5 +264,11 @@ class Notifier {
       await schedule(_maintBase + it.id * 2 + 1, '${it.icon} ${it.name} due today', 'Mark it done in Life Tracker once handled.', _at(due, 9, 0),
           channel: 'maintenance', channelName: 'Maintenance');
     }
+  }
+
+  static String _leadText(int min) {
+    if (min >= 1440 && min % 1440 == 0) return '${min ~/ 1440} day${min ~/ 1440 > 1 ? 's' : ''}';
+    if (min >= 60 && min % 60 == 0) return '${min ~/ 60} hour${min ~/ 60 > 1 ? 's' : ''}';
+    return '$min min';
   }
 }
